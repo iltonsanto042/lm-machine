@@ -40,13 +40,13 @@ O que você vai usar:
 ## Passo 5 · Criar as duas funções do servidor
 Menu **Edge Functions** > **Deploy a new function** > **Via Editor**.
 
-**Função 1: `funcionarios`**
-1. Nome: `funcionarios` (exatamente assim).
+**Função 1: `FUNCIONARIO`**
+1. Nome: `FUNCIONARIO` (exatamente assim, em maiúsculas).
 2. Apague o código de exemplo e cole o conteúdo de `supabase/functions/funcionarios/index.ts`.
 3. Clique em **Deploy**.
 
-**Função 2: `lembrete`**
-1. Nome: `lembrete`.
+**Função 2: `LEMBRETE`**
+1. Nome: `LEMBRETE` (em maiúsculas).
 2. Cole o conteúdo de `supabase/functions/lembrete/index.ts` e clique em **Deploy**.
 3. Abra a função `lembrete` > **Details** (ou **Settings**) e **desligue "Verify JWT"** (Enforce JWT verification). Salve. Faça o mesmo na função `funcionarios`.
    A própria função confere quem está chamando.

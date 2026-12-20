@@ -538,7 +538,7 @@ async function chamar(fn, body) {
 async function carregarFuncionarios() {
   const box = $('funcList');
   try {
-    const { funcionarios } = await chamar('funcionarios', { acao: 'listar' });
+    const { funcionarios } = await chamar('FUNCIONARIO', { acao: 'listar' });
     box.replaceChildren(...funcionarios.map((f) => h('div', { class: 'rowline' },
       h('div', null, h('strong', { text: f.nome }), h('div', { class: 'logmeta', text: 'Usuário: ' + f.usuario })),
       h('div', { class: 'actions' },
@@ -552,19 +552,19 @@ async function carregarFuncionarios() {
 async function novaSenha(f) {
   const senha = prompt(`Nova senha para ${f.nome} (mínimo 6 caracteres):`);
   if (!senha) return;
-  try { await chamar('funcionarios', { acao: 'nova_senha', id: f.id, senha }); toast('Senha trocada'); }
+  try { await chamar('FUNCIONARIO', { acao: 'nova_senha', id: f.id, senha }); toast('Senha trocada'); }
   catch (e) { toast(e.message); }
 }
 async function removerFunc(f) {
   if (!confirm(`Remover o acesso de ${f.nome}? Ele não vai mais conseguir entrar. Os envios dele continuam guardados.`)) return;
-  try { await chamar('funcionarios', { acao: 'remover', id: f.id }); toast('Acesso removido'); carregarFuncionarios(); }
+  try { await chamar('FUNCIONARIO', { acao: 'remover', id: f.id }); toast('Acesso removido'); carregarFuncionarios(); }
   catch (e) { toast(e.message); }
 }
 $('funcForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const body = { acao: 'criar', nome: $('f-nome').value.trim(), usuario: $('f-user').value.trim().toLowerCase(), senha: $('f-pass').value };
   try {
-    await chamar('funcionarios', body);
+    await chamar('FUNCIONARIO', body);
     toast(`Acesso criado. Usuário: ${body.usuario}`, 4000);
     $('f-nome').value = ''; $('f-user').value = ''; $('f-pass').value = '';
     carregarFuncionarios();
@@ -603,7 +603,7 @@ $('pushOn').addEventListener('click', async () => {
   try {
     const perm = await Notification.requestPermission();
     if (perm !== 'granted') { toast('Você precisa permitir as notificações'); atualizarStatusPush(); return; }
-    const { chave } = await chamar('lembrete', { acao: 'chave_publica' });
+    const { chave } = await chamar('LEMBRETE', { acao: 'chave_publica' });
     const reg = await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ParaBytes(chave) });
@@ -617,7 +617,7 @@ $('pushOn').addEventListener('click', async () => {
 });
 $('pushTest').addEventListener('click', async () => {
   try {
-    const r = await chamar('lembrete', { acao: 'testar', mes: mesPadrao() });
+    const r = await chamar('LEMBRETE', { acao: 'testar', mes: mesPadrao() });
     toast(r.semAparelho ? 'Nenhum celular ativado ainda. Toque em "Ativar neste celular".' : `Teste enviado para ${r.enviados} aparelho(s).`, 4000);
   } catch (e) { toast(e.message); }
 });
