@@ -1,8 +1,8 @@
 // Service worker: deixa o app instalável, abre rápido e recebe o lembrete do dia 1.
 // Ao mudar arquivos do app, aumente a VERSAO para os celulares baixarem a nova.
-const VERSAO = 'lm-v4';
+const VERSAO = 'lm-v5';
 const ARQUIVOS = ['./', './index.html', './css/app.css', './js/app.js', './js/calculo.js', './js/config.js',
-  './js/vendor/supabase.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
+  './js/vendor/supabase.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/logo-256.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
