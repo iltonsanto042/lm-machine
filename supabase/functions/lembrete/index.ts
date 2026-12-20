@@ -4,7 +4,7 @@
 //   testar        -> o dono manda agora o lembrete para os celulares dele (dono logado)
 //   cron          -> chamada automática do dia 1 (precisa do cabeçalho x-cron-secret)
 // As chaves de notificação são criadas sozinhas na primeira vez e guardadas no banco.
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import * as webpush from "jsr:@negrel/webpush@0.5.0";
 
 const cors = {
@@ -15,28 +15,41 @@ const cors = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
-  auth: { persistSession: false, autoRefreshToken: false },
-});
+// Chave de serviço: projetos antigos usam SUPABASE_SERVICE_ROLE_KEY; os novos, SUPABASE_SECRET_KEYS.
+function chaveServico(): string {
+  const legado = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (legado) return legado;
+  try {
+    const v = Object.values(JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}"))[0];
+    if (typeof v === "string" && v) return v;
+  } catch { /* segue */ }
+  throw new Error("chave de serviço não encontrada no servidor");
+}
+let _admin: SupabaseClient | null = null;
+function adminClient(): SupabaseClient {
+  return _admin ??= createClient(Deno.env.get("SUPABASE_URL")!, chaveServico(), {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
 
 async function donoLogado(req: Request): Promise<string | null> {
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!token) return null;
-  const { data, error } = await admin.auth.getUser(token);
+  const { data, error } = await adminClient().auth.getUser(token);
   if (error || !data.user) return null;
-  const { data: p } = await admin.from("perfis").select("papel").eq("id", data.user.id).maybeSingle();
+  const { data: p } = await adminClient().from("perfis").select("papel").eq("id", data.user.id).maybeSingle();
   return p?.papel === "dono" ? data.user.id : null;
 }
 
 async function chavesVapid(): Promise<CryptoKeyPair> {
-  const { data } = await admin.from("config_servidor").select("valor").eq("chave", "vapid").maybeSingle();
+  const { data } = await adminClient().from("config_servidor").select("valor").eq("chave", "vapid").maybeSingle();
   if (data?.valor) return await webpush.importVapidKeys(data.valor as webpush.ExportedVapidKeys);
   const novas = await webpush.generateVapidKeys({ extractable: true });
   const exportadas = await webpush.exportVapidKeys(novas);
-  const { error } = await admin.from("config_servidor").insert({ chave: "vapid", valor: exportadas });
+  const { error } = await adminClient().from("config_servidor").insert({ chave: "vapid", valor: exportadas });
   if (error) {
     // Outra chamada criou ao mesmo tempo: usa a que ficou salva.
-    const { data: d2 } = await admin.from("config_servidor").select("valor").eq("chave", "vapid").single();
+    const { data: d2 } = await adminClient().from("config_servidor").select("valor").eq("chave", "vapid").single();
     return await webpush.importVapidKeys(d2!.valor as webpush.ExportedVapidKeys);
   }
   return novas;
@@ -56,7 +69,7 @@ const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julh
 const brl = (c: number) => "R$ " + (c / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 async function montarMensagem(mes: string) {
-  const { data, error } = await admin.rpc("repasses_pendentes", { p_mes: mes });
+  const { data, error } = await adminClient().rpc("repasses_pendentes", { p_mes: mes });
   if (error) throw error;
   const linhas = (data ?? []) as { nome: string; chave_pix: string; repasse_cent: number }[];
   const nomeMes = MESES[Number(mes.slice(5, 7)) - 1];
@@ -70,17 +83,17 @@ async function montarMensagem(mes: string) {
 }
 
 async function enviar(userId: string | null, mensagem: unknown) {
-  let q = admin.from("push_inscricoes").select("endpoint, p256dh, auth");
+  let q = adminClient().from("push_inscricoes").select("endpoint, p256dh, auth");
   if (userId) q = q.eq("user_id", userId);
   const { data: inscricoes, error } = await q;
   if (error) throw error;
   if (!inscricoes?.length) return { enviados: 0, falhas: 0, semAparelho: true };
 
   const vapidKeys = await chavesVapid();
-  const { data: dono } = await admin.from("perfis").select("id").eq("papel", "dono").limit(1).maybeSingle();
+  const { data: dono } = await adminClient().from("perfis").select("id").eq("papel", "dono").limit(1).maybeSingle();
   let contato = "mailto:dono@example.com";
   if (dono) {
-    const { data: u } = await admin.auth.admin.getUserById(dono.id);
+    const { data: u } = await adminClient().auth.admin.getUserById(dono.id);
     if (u?.user?.email) contato = "mailto:" + u.user.email;
   }
   let enviados = 0, falhas = 0;
@@ -95,7 +108,7 @@ async function enviar(userId: string | null, mensagem: unknown) {
       const status = (e as { response?: Response }).response?.status;
       console.error("falha ao enviar", status, String(e));
       if (status === 404 || status === 410) {
-        await admin.from("push_inscricoes").delete().eq("endpoint", s.endpoint); // aparelho saiu
+        await adminClient().from("push_inscricoes").delete().eq("endpoint", s.endpoint); // aparelho saiu
       }
     }
   }
@@ -131,6 +144,6 @@ Deno.serve(async (req) => {
     return json({ erro: "Ação desconhecida" }, 400);
   } catch (e) {
     console.error(e);
-    return json({ erro: "Erro no servidor. Tente de novo." }, 500);
+    return json({ erro: "Erro no servidor: " + (e instanceof Error ? e.message : String(e)) }, 500);
   }
 });

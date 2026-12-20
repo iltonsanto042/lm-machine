@@ -523,7 +523,14 @@ async function chamar(fn, body) {
   const { data, error } = await sb.functions.invoke(fn, { body });
   if (error) {
     let msg = error.message;
-    try { msg = (await error.context.json()).erro || msg; } catch { /* sem detalhe */ }
+    const resp = error.context;
+    if (resp && typeof resp.text === 'function') {
+      const texto = await resp.text().catch(() => '');
+      let detalhe = texto;
+      try { const j = JSON.parse(texto); detalhe = j.erro || j.message || j.msg || texto; } catch { /* não é JSON */ }
+      if (resp.status === 404) detalhe = `A função "${fn}" não foi encontrada no Supabase. Confira o nome dela.`;
+      msg = `${detalhe || msg} (código ${resp.status})`;
+    }
     throw new Error(msg);
   }
   return data;

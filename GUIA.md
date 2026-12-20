@@ -48,7 +48,7 @@ Menu **Edge Functions** > **Deploy a new function** > **Via Editor**.
 **Função 2: `lembrete`**
 1. Nome: `lembrete`.
 2. Cole o conteúdo de `supabase/functions/lembrete/index.ts` e clique em **Deploy**.
-3. Abra a função `lembrete` > **Details** (ou **Settings**) e **desligue "Verify JWT"** (Enforce JWT verification). Salve.
+3. Abra a função `lembrete` > **Details** (ou **Settings**) e **desligue "Verify JWT"** (Enforce JWT verification). Salve. Faça o mesmo na função `funcionarios`.
    A própria função confere quem está chamando.
 
 **Segredo do agendamento**
