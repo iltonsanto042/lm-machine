@@ -205,6 +205,10 @@ alter table public.push_inscricoes enable row level security;
 alter table public.config_servidor enable row level security;
 
 revoke all on all tables in schema public from anon;
+-- O servidor (funções) usa o papel service_role. Projetos novos não dão acesso automático:
+grant usage on schema public to service_role;
+grant all on all tables in schema public to service_role;
+grant execute on all functions in schema public to service_role;
 revoke all on public.config_servidor from authenticated;
 grant select on public.perfis to authenticated;
 grant select, insert, update, delete on public.clientes, public.arrecadacoes,
