@@ -1,0 +1,101 @@
+// Contas e formatos usados pelo app. Valores sempre em centavos (números inteiros).
+
+const fmtBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+export const brl = (c) => fmtBRL.format((Number(c) || 0) / 100).replace(/\u00a0/g, ' ');
+export const numBR = (c) => (c ? (c / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '');
+export const fmtPct = (p) => Number(p).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+
+// "1.234,56" / "1234,56" / "1234.56" / "R$ 50" -> centavos
+export function parseMoney(s) {
+  s = String(s ?? '').trim().replace(/[^\d.,-]/g, '');
+  if (!s || s.startsWith('-')) return 0;
+  let n;
+  if (s.includes(',')) n = parseFloat(s.replace(/\./g, '').replace(',', '.'));
+  else if (/^\d+\.\d{1,2}$/.test(s)) n = parseFloat(s);
+  else n = parseFloat(s.replace(/\./g, ''));
+  return Number.isFinite(n) ? Math.round(n * 100) : 0;
+}
+
+export function parsePct(s) {
+  const v = parseFloat(String(s).replace(',', '.'));
+  return Number.isFinite(v) && v >= 0 && v <= 100 ? Math.round(v * 100) / 100 : null;
+}
+
+// Repasse = bruto x percentual, arredondado em centavos (metade sobe).
+// Mesma conta da função calc_repasse no banco.
+export function repasse(brutoCent, percentual) {
+  const bp = Math.round(Number(percentual) * 100); // 23% -> 2300
+  return Math.floor((brutoCent * bp + 5000) / 10000);
+}
+
+// ---------- meses (formato "2026-11"), sempre no horário de Brasília ----------
+const pad = (n) => String(n).padStart(2, '0');
+
+export function hojeBrasilia(agora = new Date()) {
+  const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(agora);
+  const g = (t) => Number(p.find((x) => x.type === t).value);
+  return { ano: g('year'), mes: g('month'), dia: g('day') };
+}
+export function shiftMes(m, d) {
+  const [a, mm] = m.split('-').map(Number);
+  const t = a * 12 + (mm - 1) + d;
+  return Math.floor(t / 12) + '-' + pad((t % 12) + 1);
+}
+export function mesAtual(agora) {
+  const h = hojeBrasilia(agora);
+  return h.ano + '-' + pad(h.mes);
+}
+// Até o dia 5, o padrão é o mês anterior; depois, o mês atual.
+export function mesPadrao(agora) {
+  const h = hojeBrasilia(agora);
+  const m = h.ano + '-' + pad(h.mes);
+  return h.dia <= 5 ? shiftMes(m, -1) : m;
+}
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+export const nomeMes = (m) => MESES[Number(m.slice(5, 7)) - 1];
+export function mesLabel(m) {
+  const n = nomeMes(m);
+  return n.charAt(0).toUpperCase() + n.slice(1) + ' de ' + m.slice(0, 4);
+}
+// Dia de pagar: dia 1 do mês seguinte
+export function diaPagamento(m) {
+  const [a, mm] = shiftMes(m, 1).split('-');
+  return '01/' + mm + '/' + a;
+}
+
+// Custo da pelúcia vigente no mês: o último cadastrado a partir de um mês <= m
+export function custoDoMes(custos, m) {
+  let best = null;
+  for (const c of custos) if (c.vigente_desde <= m && (!best || c.vigente_desde > best.vigente_desde)) best = c;
+  return best ? Number(best.custo_cent) : 1428;
+}
+
+// Linha de um cliente no mês. Se pago, usa os valores congelados.
+export function linhaCliente(cliente, arrec, pelucias, custoUnit) {
+  const din = Number(arrec?.dinheiro_cent || 0), pix = Number(arrec?.pix_cent || 0), car = Number(arrec?.cartao_cent || 0);
+  const pago = !!arrec?.pago;
+  const bruto = pago && arrec.bruto_pago_cent != null ? Number(arrec.bruto_pago_cent) : din + pix + car;
+  const pct = pago && arrec.percentual_pago != null ? Number(arrec.percentual_pago) : Number(cliente.percentual);
+  const rep = pago && arrec.repasse_pago_cent != null ? Number(arrec.repasse_pago_cent) : repasse(bruto, pct);
+  const custo = pelucias * custoUnit;
+  return { din, pix, car, bruto, pct, repasse: rep, pago, pagoEm: arrec?.pago_em || null, pelucias, custo, liquido: bruto - rep - custo };
+}
+
+export function totais(linhas) {
+  const t = { bruto: 0, repasse: 0, pelucias: 0, custo: 0, liquido: 0, falta: 0, aPagar: 0, pagos: 0 };
+  for (const l of linhas) {
+    t.bruto += l.bruto; t.repasse += l.repasse; t.pelucias += l.pelucias; t.custo += l.custo; t.liquido += l.liquido;
+    if (l.repasse > 0 || l.pago) t.aPagar++;
+    if (l.pago) t.pagos++; else t.falta += l.repasse;
+  }
+  return t;
+}
+
+export function csv(linhas) {
+  const esc = (v) => {
+    const s = String(v ?? '');
+    return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  // Ponto e vírgula: abre direto no Excel em português
+  return '\ufeff' + linhas.map((l) => l.map(esc).join(';')).join('\r\n');
+}

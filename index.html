@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>LM machine</title>
+<meta name="theme-color" content="#0B7A63">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="LM machine">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<p id="boot" class="hint" style="padding:8px 0;text-align:center">Carregando…</p>
+
+<!-- ================= LOGIN ================= -->
+<main id="login" class="wrap narrow" hidden>
+  <header class="top center">
+    <img src="icons/icon-192.png" alt="" width="72" height="72" class="logo">
+    <h1>LM machine</h1>
+    <p>Entre para continuar</p>
+  </header>
+  <div id="loginNotice" class="notice" hidden></div>
+  <form id="loginForm" class="card form" autocomplete="on">
+    <div>
+      <label for="loginUser">E-mail (dono) ou usuário (funcionário)</label>
+      <input id="loginUser" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+    </div>
+    <div>
+      <label for="loginPass">Senha</label>
+      <input id="loginPass" type="password" autocomplete="current-password" required>
+    </div>
+    <button id="loginBtn" class="btn primary big" type="submit">Entrar</button>
+  </form>
+</main>
+
+<!-- ================= APP ================= -->
+<div id="app" class="wrap" hidden>
+  <header class="top row">
+    <div class="grow">
+      <h1 id="pageTitle">LM machine</h1>
+      <p id="pageSub"></p>
+    </div>
+    <button id="logoutTop" class="btn sm" type="button">Sair</button>
+  </header>
+  <div id="notice" class="notice" hidden></div>
+  <section id="aviso" class="aviso" hidden></section>
+
+  <!-- ---------- Dono: mês + resumo + abas ---------- -->
+  <div id="ownerBlock" class="stack">
+    <nav class="month" aria-label="Mês de referência">
+      <button id="prev" class="iconbtn" type="button" aria-label="Mês anterior">‹</button>
+      <div class="mid"><strong id="monthLabel"></strong><span id="payLine"></span></div>
+      <button id="next" class="iconbtn" type="button" aria-label="Próximo mês">›</button>
+    </nav>
+
+    <section class="summary" aria-label="Resumo do mês">
+      <div>
+        <span class="lbl">Falta pagar</span>
+        <div id="tFalta" class="big">R$ 0,00</div>
+      </div>
+      <div class="bar" aria-hidden="true"><i id="bar"></i></div>
+      <p id="progressText" class="progress-text"></p>
+      <div class="stats">
+        <div><span class="lbl">Arrecadado (bruto)</span><span id="tBruto" class="num"></span></div>
+        <div><span class="lbl">Repasses</span><span id="tRepasse" class="num"></span></div>
+        <div><span id="tPelLbl" class="lbl">Pelúcias</span><span id="tPel" class="num"></span></div>
+        <div id="tLiqBox" class="liq"><span class="lbl">Seu líquido</span><span id="tLiq" class="num"></span></div>
+      </div>
+    </section>
+
+    <div class="tabs" role="tablist" aria-label="Seções">
+      <button class="tab" role="tab" data-tab="arrec" type="button">Arrecadar</button>
+      <button class="tab" role="tab" data-tab="pagar" type="button">Pagar</button>
+      <button class="tab" role="tab" data-tab="resumo" type="button">Resumo</button>
+      <button class="tab" role="tab" data-tab="clientes" type="button">Clientes</button>
+      <button class="tab" role="tab" data-tab="ajustes" type="button">Ajustes</button>
+    </div>
+  </div>
+
+  <!-- Arrecadação -->
+  <section id="panel-arrec" class="panel" hidden>
+    <p class="hint">Lance os valores do Zapizi (Telemetria, filtro do mês e da loja). A soma dos três é o bruto. A importação do arquivo da Zapizi entra numa próxima versão.</p>
+    <div id="arrecEmpty" class="empty" hidden>
+      <p>Nenhum cliente cadastrado ainda.</p>
+      <button class="btn primary" type="button" data-goto="clientes">Cadastrar cliente</button>
+    </div>
+    <div id="arrecList" class="list"></div>
+  </section>
+
+  <!-- Pagar -->
+  <section id="panel-pagar" class="panel" hidden>
+    <p class="hint">Faça o Pix de cada cliente e marque como pago. Ao marcar, o percentual e os valores ficam congelados.</p>
+    <div id="pagarEmpty" class="empty" hidden>
+      <p>Nada para pagar neste mês. Lance os valores na aba Arrecadar.</p>
+      <button class="btn" type="button" data-goto="arrec">Ir para Arrecadar</button>
+    </div>
+    <div id="pagarList" class="list"></div>
+  </section>
+
+  <!-- Resumo -->
+  <section id="panel-resumo" class="panel" hidden>
+    <div class="card">
+      <div class="sum flat">
+        <div><span class="lbl">Pelúcias no mês</span><span id="plQtd" class="num"></span></div>
+        <div class="right"><span class="lbl">Custo das pelúcias</span><span id="plCusto" class="big2"></span></div>
+      </div>
+      <div class="field">
+        <label for="custoUnit">Custo de cada pelúcia (R$)</label>
+        <input id="custoUnit" class="m" type="text" inputmode="decimal" autocomplete="off">
+      </div>
+      <p id="custoHint" class="hint"></p>
+    </div>
+    <h2 class="sec">Por cliente</h2>
+    <div id="resumoList" class="list"></div>
+    <div class="row-between">
+      <h2 class="sec">Abastecimentos do mês</h2>
+      <button class="btn sm" type="button" data-goto="abastecer">+ Registrar</button>
+    </div>
+    <div id="logEmptyOwner" class="empty" hidden><p>Nenhum abastecimento neste mês.</p></div>
+    <div id="logListOwner" class="list"></div>
+  </section>
+
+  <!-- Clientes -->
+  <section id="panel-clientes" class="panel" hidden>
+    <form id="newForm" class="card form" autocomplete="off">
+      <h2>Novo cliente</h2>
+      <div>
+        <label for="new-nome">Nome do local</label>
+        <input id="new-nome" type="text" placeholder="Ex.: Hotel Sol">
+      </div>
+      <div class="row2">
+        <div>
+          <label for="new-pct">Repasse (%)</label>
+          <input id="new-pct" class="m" type="text" inputmode="decimal" value="20">
+        </div>
+        <div>
+          <label for="new-pix">Chave Pix</label>
+          <input id="new-pix" type="text" placeholder="CNPJ, e-mail, telefone ou aleatória">
+        </div>
+      </div>
+      <button class="btn primary" type="submit">Adicionar cliente</button>
+    </form>
+    <div id="clientesList" class="list"></div>
+  </section>
+
+  <!-- Ajustes -->
+  <section id="panel-ajustes" class="panel" hidden>
+    <div class="card form">
+      <h2>Funcionários</h2>
+      <p class="hint">Eles entram só com usuário e senha e veem apenas a tela de abastecimento.</p>
+      <div id="funcList" class="list tight"></div>
+      <form id="funcForm" class="form" autocomplete="off">
+        <div class="row2">
+          <div><label for="f-nome">Nome</label><input id="f-nome" type="text" placeholder="Ex.: João"></div>
+          <div><label for="f-user">Usuário</label><input id="f-user" type="text" autocapitalize="none" spellcheck="false" placeholder="Ex.: joao"></div>
+        </div>
+        <div><label for="f-pass">Senha (mínimo 6)</label><input id="f-pass" type="text" autocomplete="off"></div>
+        <button class="btn primary" type="submit">Criar acesso</button>
+      </form>
+    </div>
+
+    <div class="card form">
+      <h2>Lembrete do dia 1</h2>
+      <p class="hint">Todo dia 1 às 9h (Brasília) chega uma notificação com o valor e o Pix de cada cliente a pagar.</p>
+      <p id="pushStatus" class="hint strong"></p>
+      <div class="actions">
+        <button id="pushOn" class="btn primary" type="button">Ativar neste celular</button>
+        <button id="pushTest" class="btn" type="button">Enviar teste agora</button>
+      </div>
+    </div>
+
+    <div class="card form">
+      <h2>Backup</h2>
+      <p class="hint">Guarde uma cópia todo mês (no Google Drive ou no e-mail, por exemplo).</p>
+      <div class="actions">
+        <button id="bkCsv" class="btn" type="button">Planilha (Excel)</button>
+        <button id="bkJson" class="btn" type="button">Backup completo</button>
+      </div>
+    </div>
+
+    <button id="logout" class="btn" type="button">Sair da conta</button>
+  </section>
+
+  <!-- Abastecimento (funcionário e dono) -->
+  <section id="panel-abastecer" class="panel" hidden>
+    <div><button id="backBtn" class="btn sm" type="button" hidden>‹ Voltar</button></div>
+    <form id="abForm" class="card form" autocomplete="off">
+      <fieldset>
+        <legend>1. Local</legend>
+        <div id="lojaChoices" class="choices"></div>
+        <p id="lojaEmpty" class="hint" hidden>Nenhum local cadastrado ainda. Avise o dono.</p>
+      </fieldset>
+      <div>
+        <label for="ab-qtd">2. Pelúcias colocadas</label>
+        <div class="stepper">
+          <button id="qMinus" class="btn" type="button" aria-label="Menos uma">−</button>
+          <input id="ab-qtd" class="m" type="text" inputmode="numeric" value="0">
+          <button id="qPlus" class="btn" type="button" aria-label="Mais uma">+</button>
+        </div>
+      </div>
+      <div>
+        <span class="label">3. Fotos da máquina</span>
+        <input id="ab-camera" class="sr" type="file" accept="image/*" capture="environment">
+        <input id="ab-galeria" class="sr" type="file" accept="image/*" multiple>
+        <div class="actions">
+          <label class="btn" for="ab-camera">📷 Tirar foto</label>
+          <label class="btn" for="ab-galeria">🖼️ Escolher da galeria</label>
+        </div>
+        <div id="thumbs" class="thumbs"></div>
+      </div>
+      <div>
+        <label for="ab-obs">Observação (opcional)</label>
+        <input id="ab-obs" type="text" maxlength="500" placeholder="Ex.: garra fraca, vidro sujo">
+      </div>
+      <button id="abSend" class="btn primary big" type="submit">Enviar abastecimento</button>
+    </form>
+    <h2 class="sec">Últimos envios</h2>
+    <div id="logEmpty" class="empty" hidden><p>Nenhum envio ainda.</p></div>
+    <div id="logList" class="list"></div>
+  </section>
+</div>
+
+<div id="lightbox" class="lightbox" hidden>
+  <img id="lbimg" alt="Foto da máquina">
+  <button id="lbclose" class="btn" type="button">Fechar</button>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="js/vendor/supabase.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
