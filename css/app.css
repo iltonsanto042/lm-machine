@@ -169,3 +169,21 @@ textarea { width: 100%; min-height: 72px; border: 1px solid var(--line); backgro
 .summary .stats { border-top-color: rgba(255, 255, 255, 0.3); }
 .summary .liq .num { color: #fff; font-weight: 600; }
 .summary .liq.neg .num { color: #FFD2B8; }
+
+/* Conferência das pelúcias */
+.confere { margin-top: 12px; border-radius: 12px; padding: 10px 12px; background: var(--field); border-left: 4px solid var(--line); }
+.confere-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.confere-head strong { font-size: 14px; }
+.confere.ok { border-left-color: #1FA855; }
+.confere.ok strong { color: #17803F; }
+.confere.alerta { background: var(--warn-soft); border-left-color: var(--warn); }
+.confere.alerta strong { color: var(--warn); }
+.confere.aviso { border-left-color: #C98A00; }
+.confere.aviso strong { color: #8A5E00; }
+.confere .hint { margin: 8px 0 0; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.grid3 .num { font-size: 15px; }
+@media (prefers-color-scheme: dark) {
+  .confere.ok strong { color: #5BD98A; }
+  .confere.aviso strong { color: #F0C04A; }
+}

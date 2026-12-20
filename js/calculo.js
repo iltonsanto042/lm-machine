@@ -147,8 +147,21 @@ export function extratoTexto(cliente, l, mes) {
 }
 
 // ---------- Ranking ----------
-// Meta de referência: 1 pelúcia a cada R$ 50 arrecadados. Fora da faixa, o app avisa.
-export const META_POR_PELUCIA = 5000, FAIXA_MIN = 3500, FAIXA_MAX = 7500;
+// A máquina é configurada para soltar 1 pelúcia a cada R$ 50.
+// Tolerância de 10% para cima ou para baixo (R$ 45 a R$ 55): fora disso, o app avisa.
+export const META_POR_PELUCIA = 5000, FAIXA_MIN = 4500, FAIXA_MAX = 5500;
+
+// Confere se as pelúcias colocadas batem com o faturamento.
+// status: ok | demais (pelúcia demais pro dinheiro) | poucas | sem_pelucia | sem_valor | vazio
+export function conferirPelucias(bruto, pelucias) {
+  const esperado = Math.round(bruto / META_POR_PELUCIA);
+  if (!bruto && !pelucias) return { status: 'vazio', esperado: 0, porPelucia: null, diferenca: 0 };
+  if (!bruto) return { status: 'sem_valor', esperado: 0, porPelucia: null, diferenca: pelucias };
+  if (!pelucias) return { status: 'sem_pelucia', esperado, porPelucia: null, diferenca: -esperado };
+  const porPelucia = Math.round(bruto / pelucias);
+  const status = porPelucia < FAIXA_MIN ? 'demais' : porPelucia > FAIXA_MAX ? 'poucas' : 'ok';
+  return { status, esperado, porPelucia, diferenca: pelucias - esperado };
+}
 
 export const mesesAte = (mes, n) => Array.from({ length: n }, (_, i) => shiftMes(mes, i - n + 1));
 

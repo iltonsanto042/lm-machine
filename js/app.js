@@ -4,7 +4,7 @@ import {
   brl, numBR, fmtPct, parseMoney, parsePct, repasse, shiftMes, mesAtual, mesPadrao,
   mesLabel, nomeMes, diaPagamento, hojeBrasilia, custoDoMes, linhaCliente, totais, csv,
   extratoTexto, linkWhatsApp, numeroWhatsApp, fmtTelefone,
-  ranking, simularPercentual, FAIXA_MIN, FAIXA_MAX,
+  ranking, simularPercentual, FAIXA_MIN, FAIXA_MAX, conferirPelucias,
 } from './calculo.js';
 
 /* ================= utilidades de tela ================= */
@@ -230,7 +230,8 @@ function desenharDono(tab) {
         h('div', null, h('span', { class: 'lbl', text: 'Bruto' }), h('span', { class: 'num', text: brl(c.bruto) })),
         h('div', null, h('span', { class: 'lbl', text: 'Repasse' }), h('span', { class: 'num', text: brl(c.repasse) })),
         h('div', null, h('span', { class: 'lbl', text: 'Pelúcias · ' + c.pelucias + ' un' }), h('span', { class: 'num', text: brl(c.custo) })),
-        h('div', { class: 'liq' + (c.liquido < 0 ? ' neg' : '') }, h('span', { class: 'lbl', text: 'Líquido' }), h('span', { class: 'num', text: brl(c.liquido) }))))));
+        h('div', { class: 'liq' + (c.liquido < 0 ? ' neg' : '') }, h('span', { class: 'lbl', text: 'Líquido' }), h('span', { class: 'num', text: brl(c.liquido) }))),
+      blocoConferencia(c.bruto, c.pelucias))));
     if (!box.children.length) box.append(h('div', { class: 'empty' }, h('p', { text: 'Sem valores neste mês ainda.' })));
     sync($('logListOwner'), state.abast.map((a) => ({ ...a, key: a.id })), cardEnvio(true));
     $('logEmptyOwner').hidden = state.abast.length > 0;
@@ -247,6 +248,27 @@ function desenharDono(tab) {
     sync($('contatosList'), lista.map((c) => ({ ...c, key: c.id })), cardContato);
     $('contatosEmpty').hidden = state.clientes.length > 0;
   }
+}
+
+/* ---------- Conferência das pelúcias (máquina configurada para R$ 50) ---------- */
+function blocoConferencia(bruto, pelucias) {
+  const k = conferirPelucias(bruto, pelucias);
+  if (k.status === 'vazio') return null;
+  const un = (n) => n + (n === 1 ? ' pelúcia' : ' pelúcias');
+  const msgs = {
+    ok: ['ok', '✓ Configuração certa', `Saiu 1 pelúcia a cada ${brl(k.porPelucia)}. Bate com os R$ 50.`],
+    demais: ['alerta', '⚠ Pelúcia demais', `Saiu 1 pelúcia a cada ${brl(k.porPelucia)}, abaixo dos R$ 50. Colocaram ${un(Math.abs(k.diferenca))} a mais que o esperado. Confira a configuração da máquina.`],
+    poucas: ['aviso', '⚠ Pelúcia de menos', `Saiu 1 pelúcia a cada ${brl(k.porPelucia)}, acima dos R$ 50. Colocaram ${un(Math.abs(k.diferenca))} a menos que o esperado. A garra pode estar fraca, ou ainda falta registrar abastecimento.`],
+    sem_pelucia: ['aviso', 'Sem abastecimento', 'Nenhum abastecimento registrado neste mês para este local.'],
+    sem_valor: ['aviso', 'Falta o faturamento', 'Tem abastecimento, mas o faturamento ainda não foi lançado na aba Arrecadar.'],
+  }[k.status];
+  return h('div', { class: 'confere ' + msgs[0] },
+    h('div', { class: 'confere-head' }, h('span', { class: 'lbl', text: 'Conferência da máquina' }), h('strong', { text: msgs[1] })),
+    h('div', { class: 'grid3' },
+      h('div', null, h('span', { class: 'lbl', text: 'Esperado' }), h('span', { class: 'num', text: bruto ? k.esperado + ' un' : '—' })),
+      h('div', null, h('span', { class: 'lbl', text: 'Colocaram' }), h('span', { class: 'num', text: pelucias + ' un' })),
+      h('div', null, h('span', { class: 'lbl', text: '1 a cada' }), h('span', { class: 'num', text: k.porPelucia ? brl(k.porPelucia) : '—' }))),
+    h('p', { class: 'hint', text: msgs[2] }));
 }
 
 /* ---------- Arrecadação ---------- */
@@ -474,9 +496,9 @@ function cardRanking(r, n) {
     dicas.push(h('p', { class: 'dica alerta', text: `O faturamento caiu ${Math.round(-r.variacao * 100)}% em relação ao período anterior. Vale visitar o local, conferir a máquina ou rever o percentual.` }));
   }
   if (r.porPelucia != null && r.porPelucia < FAIXA_MIN) {
-    dicas.push(h('p', { class: 'dica alerta', text: `Está saindo 1 pelúcia a cada ${brl(r.porPelucia)} (referência: R$ 50). Pelúcia demais: confira a força da garra.` }));
+    dicas.push(h('p', { class: 'dica alerta', text: `Está saindo 1 pelúcia a cada ${brl(r.porPelucia)}, abaixo dos R$ 50. Pelúcia demais para o dinheiro: confira a configuração da máquina.` }));
   } else if (r.porPelucia != null && r.porPelucia > FAIXA_MAX) {
-    dicas.push(h('p', { class: 'dica', text: `Está saindo 1 pelúcia a cada ${brl(r.porPelucia)} (referência: R$ 50). Pouca pelúcia saindo: garra fraca pode desanimar quem joga.` }));
+    dicas.push(h('p', { class: 'dica', text: `Está saindo 1 pelúcia a cada ${brl(r.porPelucia)}, acima dos R$ 50. Pelúcia de menos: garra fraca pode desanimar quem joga.` }));
   }
   const simIn = h('input', { type: 'text', class: 'm', inputmode: 'decimal', value: fmtPct(r.cl.percentual), 'aria-label': 'Simular percentual' });
   const simOut = h('p', { class: 'hint' });
