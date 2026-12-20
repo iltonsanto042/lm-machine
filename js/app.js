@@ -76,7 +76,7 @@ const params = new URLSearchParams(location.search);
 const state = {
   user: null, perfil: null,
   mes: /^\d{4}-\d{2}$/.test(params.get('mes') || '') ? params.get('mes') : mesPadrao(),
-  tab: ['arrec', 'pagar', 'resumo', 'ranking', 'clientes', 'contatos', 'ajustes'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'arrec',
+  tab: ['arrec', 'pagar', 'resumo', 'ranking', 'clientes', 'ajustes'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'arrec',
   clientes: [], arrec: new Map(), abast: [], custos: [], pendentesHoje: null,
   locais: [], meusEnvios: [], sel: null, fotos: [], urls: new Map(),
   rkN: 1, hist: null,
@@ -181,7 +181,7 @@ function desenhar() {
   $('pageSub').textContent = dono ? 'Olá! Feche o mês e pague os clientes no dia 1.' : 'Olá, ' + (state.perfil?.nome || '') + '! Registre as pelúcias colocadas.';
   $('ownerBlock').hidden = !dono;
   $('logoutTop').hidden = dono;
-  for (const t of ['arrec', 'pagar', 'resumo', 'ranking', 'clientes', 'contatos', 'ajustes', 'abastecer']) $('panel-' + t).hidden = tab !== t;
+  for (const t of ['arrec', 'pagar', 'resumo', 'ranking', 'clientes', 'ajustes', 'abastecer']) $('panel-' + t).hidden = tab !== t;
   $('backBtn').hidden = !(dono && tab === 'abastecer');
   if (dono) desenharDono(tab);
   if (tab === 'abastecer') desenharAbastecer();
@@ -240,13 +240,6 @@ function desenharDono(tab) {
     sync($('clientesList'), todos.map((c) => ({ ...c, key: c.id })), cardCliente);
   } else if (tab === 'ranking') {
     desenharRanking();
-  } else if (tab === 'contatos') {
-    const q = $('contatoBusca').value.trim().toLocaleLowerCase('pt-BR');
-    const lista = [...state.clientes]
-      .filter((c) => !q || (c.nome + ' ' + (c.contato_nome || '')).toLocaleLowerCase('pt-BR').includes(q))
-      .sort((a, b) => (a.ativo !== b.ativo ? (a.ativo ? -1 : 1) : porNome(a, b)));
-    sync($('contatosList'), lista.map((c) => ({ ...c, key: c.id })), cardContato);
-    $('contatosEmpty').hidden = state.clientes.length > 0;
   }
 }
 
@@ -378,7 +371,7 @@ function cardPagar(cid) {
       waBtn.href = linkWhatsApp(it.cl.whatsapp, extratoTexto(it.cl, it.c, state.mes));
       waPara.textContent = numeroWhatsApp(it.cl.whatsapp)
         ? 'Vai para: ' + fmtTelefone(it.cl.whatsapp) + (it.cl.contato_nome ? ' (' + it.cl.contato_nome + ')' : '') + '. Depois mande o comprovante na mesma conversa.'
-        : 'Sem WhatsApp cadastrado: você escolhe o contato. Cadastre na aba Contatos.';
+        : 'Sem WhatsApp cadastrado: você escolhe o contato. Cadastre na aba Clientes.';
       if (it.c.pago) {
         chip.className = 'chip done';
         chip.textContent = 'Pago' + (it.c.pagoEm ? ' em ' + new Date(it.c.pagoEm).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '');
@@ -550,86 +543,20 @@ function desenharRanking() {
   $('rkList').replaceChildren(...rk.linhas.map((r) => cardRanking(r, n)));
 }
 
-/* ---------- Contatos ---------- */
-const CAMPOS_CONTATO = [
-  ['contato_nome', 'Responsável', 'text', 'Ex.: Maria (gerente)'],
-  ['whatsapp', 'WhatsApp', 'tel', '(11) 98765-4321'],
-  ['email', 'E-mail', 'email', 'contato@local.com.br'],
-  ['endereco', 'Endereço', 'text', 'Rua, número, bairro, cidade'],
-];
-function cardContato(cid) {
-  let last = null;
-  const nome = h('h3'), status = h('span', { class: 'chip idle' });
-  const inputs = {};
-  const campos = CAMPOS_CONTATO.map(([k, rot, tipo, ph]) => {
-    const id = `ct-${cid}-${k}`;
-    inputs[k] = h('input', { id, type: tipo === 'tel' ? 'tel' : 'text', inputmode: tipo === 'tel' ? 'tel' : tipo === 'email' ? 'email' : null, autocomplete: 'off', placeholder: ph });
-    return h('div', null, h('label', { for: id, text: rot }), inputs[k]);
-  });
-  const obsId = `ct-${cid}-obs`;
-  inputs.obs_contato = h('textarea', { id: obsId, placeholder: 'Ex.: falar com a Maria de manhã; fecha às segundas' });
-  const aWa = h('a', { class: 'btn sm wa', target: '_blank', rel: 'noopener', text: 'WhatsApp' });
-  const aTel = h('a', { class: 'btn sm', text: 'Ligar' });
-  const aMail = h('a', { class: 'btn sm', text: 'E-mail' });
-  const aMapa = h('a', { class: 'btn sm', target: '_blank', rel: 'noopener', text: 'Ver no mapa' });
-  const el = h('article', { class: 'card form' },
-    h('div', { class: 'card-head' }, nome, status),
-    campos,
-    h('div', null, h('label', { for: obsId, text: 'Observações' }), inputs.obs_contato),
-    h('div', { class: 'actions' }, aWa, aTel, aMail, aMapa));
-  async function salvar(campo, valor) {
-    const { data, error } = await sb.from('clientes').update({ [campo]: valor }).eq('id', cid).select().single();
-    if (error) { toast(erroAmigavel(error)); render(); return; }
-    state.clientes = state.clientes.map((c) => (c.id === cid ? data : c));
-    toast('Contato salvo');
-    render();
-  }
-  for (const k of Object.keys(inputs)) {
-    inputs[k].addEventListener('change', () => {
-      let v = inputs[k].value.trim();
-      if (k === 'whatsapp' && v) {
-        if (!numeroWhatsApp(v)) { toast('Número inválido. Use DDD + número, ex.: (11) 98765-4321', 4000); inputs[k].value = last.whatsapp || ''; return; }
-        v = fmtTelefone(v);
-        inputs[k].value = v;
-      }
-      salvar(k, v);
-    });
-  }
-  return {
-    el,
-    update(c) {
-      last = c;
-      el.classList.toggle('archived', !c.ativo);
-      nome.textContent = c.nome;
-      status.hidden = c.ativo;
-      status.textContent = 'Inativo';
-      for (const k of Object.keys(inputs)) if (document.activeElement !== inputs[k]) inputs[k].value = c[k] || '';
-      const wa = numeroWhatsApp(c.whatsapp);
-      aWa.hidden = !wa;
-      aWa.href = wa ? 'https://wa.me/' + wa : '#';
-      aTel.hidden = !wa;
-      aTel.href = wa ? 'tel:+' + wa : '#';
-      aMail.hidden = !c.email;
-      aMail.href = c.email ? 'mailto:' + c.email : '#';
-      aMapa.hidden = !c.endereco;
-      aMapa.href = c.endereco ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(c.endereco) : '#';
-    },
-  };
-}
-$('contatoBusca').addEventListener('input', () => render());
-
 /* ---------- Clientes ---------- */
 function cardCliente(cid) {
   let last = null;
   const nome = h('input', { id: `cl-${cid}-n`, type: 'text', autocomplete: 'off' });
   const pct = h('input', { id: `cl-${cid}-p`, class: 'm', type: 'text', inputmode: 'decimal', autocomplete: 'off' });
   const pix = h('input', { id: `cl-${cid}-x`, type: 'text', autocomplete: 'off', placeholder: 'CNPJ, e-mail, telefone ou aleatória' });
+  const wa = h('input', { id: `cl-${cid}-w`, type: 'tel', inputmode: 'tel', autocomplete: 'off', placeholder: '(11) 98765-4321' });
   const ativo = h('button', { class: 'btn sm', type: 'button' });
   const el = h('article', { class: 'card form' },
     h('div', null, h('label', { for: `cl-${cid}-n`, text: 'Nome do local' }), nome),
     h('div', { class: 'row2' },
       h('div', null, h('label', { for: `cl-${cid}-p`, text: 'Repasse (%)' }), pct),
       h('div', null, h('label', { for: `cl-${cid}-x`, text: 'Chave Pix' }), pix)),
+    h('div', null, h('label', { for: `cl-${cid}-w`, text: 'Contato (WhatsApp)' }), wa),
     h('div', { class: 'actions' }, ativo));
   async function salvar(patch, msg) {
     const { data, error } = await sb.from('clientes').update(patch).eq('id', cid).select().single();
@@ -649,6 +576,11 @@ function cardCliente(cid) {
     salvar({ percentual: v }, 'Percentual salvo. Vale para os meses ainda não pagos.');
   });
   pix.addEventListener('change', () => salvar({ chave_pix: pix.value.trim() }));
+  wa.addEventListener('change', () => {
+    const v = wa.value.trim();
+    if (v && !numeroWhatsApp(v)) { wa.value = last.whatsapp || ''; toast('Número inválido. Use DDD + número, ex.: (11) 98765-4321', 4000); return; }
+    salvar({ whatsapp: v ? fmtTelefone(v) : '' }, 'Contato salvo');
+  });
   ativo.addEventListener('click', () => salvar({ ativo: !last.ativo }, last.ativo ? 'Cliente inativado' : 'Cliente ativado'));
   return {
     el,
@@ -658,6 +590,7 @@ function cardCliente(cid) {
       if (document.activeElement !== nome) nome.value = c.nome;
       if (document.activeElement !== pct) pct.value = fmtPct(c.percentual);
       if (document.activeElement !== pix) pix.value = c.chave_pix;
+      if (document.activeElement !== wa) wa.value = c.whatsapp || '';
       ativo.textContent = c.ativo ? 'Ativo · tocar para inativar' : 'Inativo · tocar para ativar';
     },
   };
@@ -668,10 +601,12 @@ $('newForm').addEventListener('submit', async (e) => {
   const pct = parsePct($('new-pct').value);
   if (!nome) { toast('Digite o nome do local'); return; }
   if (pct == null) { toast('Digite um percentual válido, como 20'); return; }
-  const { data, error } = await sb.from('clientes').insert({ nome, percentual: pct, chave_pix: $('new-pix').value.trim() }).select().single();
+  const waTxt = $('new-wa').value.trim();
+  if (waTxt && !numeroWhatsApp(waTxt)) { toast('WhatsApp inválido. Use DDD + número, ex.: (11) 98765-4321', 4000); return; }
+  const { data, error } = await sb.from('clientes').insert({ nome, percentual: pct, chave_pix: $('new-pix').value.trim(), whatsapp: waTxt ? fmtTelefone(waTxt) : '' }).select().single();
   if (error) { toast(erroAmigavel(error)); return; }
   state.clientes.push(data);
-  $('new-nome').value = ''; $('new-pix').value = '';
+  $('new-nome').value = ''; $('new-pix').value = ''; $('new-wa').value = '';
   toast('Cliente adicionado');
   render();
 });
