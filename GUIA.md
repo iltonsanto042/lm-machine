@@ -83,21 +83,21 @@ Essas duas são públicas: pode me mandar pelo chat que eu coloco no arquivo `js
 Abra sempre pelo ícone.
 
 1. Entre com o seu e-mail e senha.
-2. **Clientes**: cadastre um cliente de teste.
-3. **Ajustes > Funcionários**: crie um funcionário (ex.: usuário `joao`, senha `123456`).
-4. **Ajustes > Lembrete**: toque em **Ativar neste celular**, permita as notificações e depois toque em **Enviar teste agora**.
+2. **🤝 Parceiros**: cadastre um cliente de teste.
+3. **⚙️ Ajustes > Funcionários**: crie um funcionário (ex.: usuário `joao`, senha `123456`).
+4. **⚙️ Ajustes > Lembrete**: toque em **Ativar neste celular**, permita as notificações e depois toque em **Enviar teste agora**.
 5. Em outro celular (ou numa aba anônima), entre com `joao` e envie um abastecimento com foto.
-6. Volte como dono: **Resumo** mostra o abastecimento, a foto e o custo.
+6. Volte como dono: **📊 Painel** mostra o abastecimento, a foto e o custo.
 
 ---
 
 ## Dia a dia
 - **Durante o mês:** os funcionários enviam os abastecimentos.
-- **No fim do mês:** em **Arrecadar**, lance dinheiro, Pix e cartão de cada cliente (dados da Zapizi).
-- **Dia 1, 9h:** chega a notificação com cada cliente, o valor e o Pix. Ao tocar, abre a tela **Pagar**:
+- **No fim do mês:** em **💰 Caixa**, lance dinheiro, Pix e cartão de cada cliente (dados da Zapizi).
+- **Dia 1, 9h:** chega a notificação com cada cliente, o valor e o Pix. Ao tocar, abre a tela **💸 Repasses**:
   copie o Pix, faça a transferência no banco e toque em **Marcar como pago**.
-- **Backup:** em **Ajustes > Backup**, baixe a planilha e o backup completo todo mês e guarde no Drive ou no e-mail.
-- **Mudar o custo da pelúcia:** em **Resumo**, navegue até o mês em que o novo preço começa e digite o valor.
+- **Backup:** em **⚙️ Ajustes > Backup**, baixe a planilha e o backup completo todo mês e guarde no Drive ou no e-mail.
+- **Mudar o custo da pelúcia:** em **📊 Painel**, navegue até o mês em que o novo preço começa e digite o valor.
 
 ## Bom saber
 - **Plano grátis do Supabase:** 500 MB de banco e 1 GB de fotos (cerca de 5.000 fotos).

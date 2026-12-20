@@ -78,12 +78,12 @@
     </section>
 
     <div class="tabs" role="tablist" aria-label="Seções">
-      <button class="tab" role="tab" data-tab="arrec" type="button">Arrecadar</button>
-      <button class="tab" role="tab" data-tab="pagar" type="button">Pagar</button>
-      <button class="tab" role="tab" data-tab="resumo" type="button">Resumo</button>
-      <button class="tab" role="tab" data-tab="ranking" type="button">Ranking</button>
-      <button class="tab" role="tab" data-tab="clientes" type="button">Clientes</button>
-      <button class="tab" role="tab" data-tab="ajustes" type="button">Ajustes</button>
+      <button class="tab" role="tab" data-tab="arrec" type="button"><span class="ti" aria-hidden="true">💰</span>Caixa</button>
+      <button class="tab" role="tab" data-tab="pagar" type="button"><span class="ti" aria-hidden="true">💸</span>Repasses</button>
+      <button class="tab" role="tab" data-tab="resumo" type="button"><span class="ti" aria-hidden="true">📊</span>Painel</button>
+      <button class="tab" role="tab" data-tab="ranking" type="button"><span class="ti" aria-hidden="true">🏆</span>Top Locais</button>
+      <button class="tab" role="tab" data-tab="clientes" type="button"><span class="ti" aria-hidden="true">🤝</span>Parceiros</button>
+      <button class="tab" role="tab" data-tab="ajustes" type="button"><span class="ti" aria-hidden="true">⚙️</span>Ajustes</button>
     </div>
   </div>
 
@@ -101,8 +101,8 @@
   <section id="panel-pagar" class="panel" hidden>
     <p class="hint">Faça o Pix de cada cliente e marque como pago. Ao marcar, o percentual e os valores ficam congelados.</p>
     <div id="pagarEmpty" class="empty" hidden>
-      <p>Nada para pagar neste mês. Lance os valores na aba Arrecadar.</p>
-      <button class="btn" type="button" data-goto="arrec">Ir para Arrecadar</button>
+      <p>Nada para pagar neste mês. Lance os valores na aba Caixa.</p>
+      <button class="btn" type="button" data-goto="arrec">Ir para o Caixa</button>
     </div>
     <div id="pagarList" class="list"></div>
   </section>

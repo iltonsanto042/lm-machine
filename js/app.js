@@ -253,7 +253,7 @@ function blocoConferencia(bruto, pelucias) {
     demais: ['alerta', '⚠ Pelúcia demais', `Saiu 1 pelúcia a cada ${brl(k.porPelucia)}, abaixo dos R$ 50. Colocaram ${un(Math.abs(k.diferenca))} a mais que o esperado. Confira a configuração da máquina.`],
     poucas: ['aviso', '⚠ Pelúcia de menos', `Saiu 1 pelúcia a cada ${brl(k.porPelucia)}, acima dos R$ 50. Colocaram ${un(Math.abs(k.diferenca))} a menos que o esperado. A garra pode estar fraca, ou ainda falta registrar abastecimento.`],
     sem_pelucia: ['aviso', 'Sem abastecimento', 'Nenhum abastecimento registrado neste mês para este local.'],
-    sem_valor: ['aviso', 'Falta o faturamento', 'Tem abastecimento, mas o faturamento ainda não foi lançado na aba Arrecadar.'],
+    sem_valor: ['aviso', 'Falta o faturamento', 'Tem abastecimento, mas o faturamento ainda não foi lançado na aba Caixa.'],
   }[k.status];
   return h('div', { class: 'confere ' + msgs[0] },
     h('div', { class: 'confere-head' }, h('span', { class: 'lbl', text: 'Conferência da máquina' }), h('strong', { text: msgs[1] })),
@@ -365,13 +365,13 @@ function cardPagar(cid) {
       valor.textContent = brl(it.c.repasse);
       base.textContent = `${fmtPct(it.c.pct)}% de ${brl(it.c.bruto)}`;
       const temPix = !!it.cl.chave_pix;
-      pix.textContent = temPix ? it.cl.chave_pix : 'Sem chave Pix. Cadastre na aba Clientes.';
+      pix.textContent = temPix ? it.cl.chave_pix : 'Sem chave Pix. Cadastre na aba Parceiros.';
       pix.className = temPix ? 'pixkey' : 'pixkey none';
       copyPix.hidden = !temPix;
       waBtn.href = linkWhatsApp(it.cl.whatsapp, extratoTexto(it.cl, it.c, state.mes));
       waPara.textContent = numeroWhatsApp(it.cl.whatsapp)
         ? 'Vai para: ' + fmtTelefone(it.cl.whatsapp) + (it.cl.contato_nome ? ' (' + it.cl.contato_nome + ')' : '') + '. Depois mande o comprovante na mesma conversa.'
-        : 'Sem WhatsApp cadastrado: você escolhe o contato. Cadastre na aba Clientes.';
+        : 'Sem WhatsApp cadastrado: você escolhe o contato. Cadastre na aba Parceiros.';
       if (it.c.pago) {
         chip.className = 'chip done';
         chip.textContent = 'Pago' + (it.c.pagoEm ? ' em ' + new Date(it.c.pagoEm).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '');
