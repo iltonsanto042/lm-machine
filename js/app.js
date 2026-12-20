@@ -4,6 +4,7 @@ import {
   brl, numBR, fmtPct, parseMoney, parsePct, repasse, shiftMes, mesAtual, mesPadrao,
   mesLabel, nomeMes, diaPagamento, hojeBrasilia, custoDoMes, linhaCliente, totais, csv,
   extratoTexto, linkWhatsApp, numeroWhatsApp, fmtTelefone,
+  ranking, simularPercentual, FAIXA_MIN, FAIXA_MAX,
 } from './calculo.js';
 
 /* ================= utilidades de tela ================= */
@@ -75,9 +76,10 @@ const params = new URLSearchParams(location.search);
 const state = {
   user: null, perfil: null,
   mes: /^\d{4}-\d{2}$/.test(params.get('mes') || '') ? params.get('mes') : mesPadrao(),
-  tab: ['arrec', 'pagar', 'resumo', 'clientes', 'contatos', 'ajustes'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'arrec',
+  tab: ['arrec', 'pagar', 'resumo', 'ranking', 'clientes', 'contatos', 'ajustes'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'arrec',
   clientes: [], arrec: new Map(), abast: [], custos: [], pendentesHoje: null,
   locais: [], meusEnvios: [], sel: null, fotos: [], urls: new Map(),
+  rkN: 1, hist: null,
 };
 if (params.has('mes')) history.replaceState(null, '', location.pathname + location.hash);
 const ehDono = () => state.perfil?.papel === 'dono';
@@ -179,7 +181,7 @@ function desenhar() {
   $('pageSub').textContent = dono ? 'Olá! Feche o mês e pague os clientes no dia 1.' : 'Olá, ' + (state.perfil?.nome || '') + '! Registre as pelúcias colocadas.';
   $('ownerBlock').hidden = !dono;
   $('logoutTop').hidden = dono;
-  for (const t of ['arrec', 'pagar', 'resumo', 'clientes', 'contatos', 'ajustes', 'abastecer']) $('panel-' + t).hidden = tab !== t;
+  for (const t of ['arrec', 'pagar', 'resumo', 'ranking', 'clientes', 'contatos', 'ajustes', 'abastecer']) $('panel-' + t).hidden = tab !== t;
   $('backBtn').hidden = !(dono && tab === 'abastecer');
   if (dono) desenharDono(tab);
   if (tab === 'abastecer') desenharAbastecer();
@@ -235,6 +237,8 @@ function desenharDono(tab) {
   } else if (tab === 'clientes') {
     const todos = [...state.clientes].sort((a, b) => (a.ativo !== b.ativo ? (a.ativo ? -1 : 1) : porNome(a, b)));
     sync($('clientesList'), todos.map((c) => ({ ...c, key: c.id })), cardCliente);
+  } else if (tab === 'ranking') {
+    desenharRanking();
   } else if (tab === 'contatos') {
     const q = $('contatoBusca').value.trim().toLocaleLowerCase('pt-BR');
     const lista = [...state.clientes]
@@ -411,6 +415,119 @@ function cardEnvio(dono) {
   };
 }
 
+/* ---------- Ranking ---------- */
+async function linhasPaginadas(montar) {
+  const out = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await montar().range(de, de + 999);
+    if (error) throw error;
+    out.push(...data);
+    if (data.length < 1000) return out;
+  }
+}
+async function carregarHistorico() {
+  const de = shiftMes(state.mes, -5), ate = state.mes;
+  try {
+    const [arrecs, abasts] = await Promise.all([
+      linhasPaginadas(() => sb.from('arrecadacoes').select('*').gte('mes', de).lte('mes', ate).order('mes')),
+      linhasPaginadas(() => sb.from('abastecimentos').select('cliente_id, mes, quantidade').gte('mes', de).lte('mes', ate).order('mes')),
+    ]);
+    state.hist = { de, ate, arrecs, abasts };
+  } catch (e) { toast(erroAmigavel(e)); }
+  render();
+}
+document.querySelectorAll('.segbtn').forEach((b) => b.addEventListener('click', () => { state.rkN = Number(b.dataset.periodo); render(); }));
+
+const MESES_CURTOS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const mesCurto = (m) => MESES_CURTOS[Number(m.slice(5, 7)) - 1];
+const nomePeriodo = (ms) => (ms.length === 1 ? mesLabel(ms[0]) : `${mesCurto(ms[0])}–${mesCurto(ms.at(-1))}/${ms.at(-1).slice(0, 4)}`);
+const pctTxt = (v) => (v > 0 ? '+' : '') + Math.round(v * 100) + '%';
+
+function chipTendencia(r) {
+  if (r.variacao == null) return h('span', { class: 'chip idle', text: 'sem comparação' });
+  if (Math.abs(r.variacao) < 0.03) return h('span', { class: 'chip idle', text: '→ estável', title: 'Faturamento estável' });
+  return r.variacao > 0
+    ? h('span', { class: 'chip up', text: '↑ ' + pctTxt(r.variacao), title: 'Faturamento subiu' })
+    : h('span', { class: 'chip down', text: '↓ ' + pctTxt(r.variacao), title: 'Faturamento caiu' });
+}
+
+function sparkline(r) {
+  const max = Math.max(1, ...r.serie.map((s) => Math.abs(s.liquido)));
+  const barras = r.serie.map((s, i) => {
+    const alt = Math.max(2, Math.round((Math.abs(s.liquido) / max) * 60));
+    const cur = i === r.serie.length - 1;
+    return h('i', {
+      class: (cur ? 'cur' : '') + (s.liquido < 0 ? ' neg' : ''), style: `height:${alt}px`,
+      title: `${mesLabel(s.mes)}: ${brl(s.liquido)}`, 'aria-label': `${mesLabel(s.mes)}: ${brl(s.liquido)}`, role: 'img',
+    });
+  });
+  return h('div', null,
+    h('span', { class: 'lbl', text: 'Seu líquido nos últimos 6 meses' }),
+    h('div', { class: 'spark' }, barras),
+    h('div', { class: 'sparklbl' }, r.serie.map((s, i) => h('span', { class: i === r.serie.length - 1 ? 'cur' : '', text: mesCurto(s.mes) }))));
+}
+
+function cardRanking(r, n) {
+  const medalha = ['🥇', '🥈', '🥉'][r.pos - 1];
+  const dicas = [];
+  if (r.variacao != null && r.variacao <= -0.15) {
+    dicas.push(h('p', { class: 'dica alerta', text: `O faturamento caiu ${Math.round(-r.variacao * 100)}% em relação ao período anterior. Vale visitar o local, conferir a máquina ou rever o percentual.` }));
+  }
+  if (r.porPelucia != null && r.porPelucia < FAIXA_MIN) {
+    dicas.push(h('p', { class: 'dica alerta', text: `Está saindo 1 pelúcia a cada ${brl(r.porPelucia)} (referência: R$ 50). Pelúcia demais: confira a força da garra.` }));
+  } else if (r.porPelucia != null && r.porPelucia > FAIXA_MAX) {
+    dicas.push(h('p', { class: 'dica', text: `Está saindo 1 pelúcia a cada ${brl(r.porPelucia)} (referência: R$ 50). Pouca pelúcia saindo: garra fraca pode desanimar quem joga.` }));
+  }
+  const simIn = h('input', { type: 'text', class: 'm', inputmode: 'decimal', value: fmtPct(r.cl.percentual), 'aria-label': 'Simular percentual' });
+  const simOut = h('p', { class: 'hint' });
+  const simular = () => {
+    const p = parsePct(simIn.value);
+    if (p == null || !r.cur.bruto) { simOut.textContent = r.cur.bruto ? 'Digite um percentual entre 0 e 100.' : 'Sem arrecadação no período para simular.'; return; }
+    const s = simularPercentual(r, n, p);
+    const dif = s.diferenca === 0 ? 'igual ao atual' : (s.diferenca > 0 ? 'você ganha ' : 'você perde ') + brl(Math.abs(s.diferenca)) + ' por mês';
+    simOut.textContent = `Com ${fmtPct(p)}%: repasse de ${brl(s.repasse)} e seu líquido de ${brl(s.liquido)} por mês (${dif}).`;
+  };
+  simIn.addEventListener('input', simular);
+  simular();
+  return h('article', { class: 'card' },
+    h('div', { class: 'card-head' },
+      h('span', { class: medalha ? 'medal' : 'pos', text: medalha || r.pos + 'º' }),
+      h('h3', { text: r.cl.nome }), chipTendencia(r)),
+    h('div', { class: 'grid2' },
+      h('div', { class: 'liq' + (r.cur.liquido < 0 ? ' neg' : '') }, h('span', { class: 'lbl', text: 'Seu líquido' }), h('span', { class: 'num', text: brl(r.cur.liquido) })),
+      h('div', null, h('span', { class: 'lbl', text: 'Líquido anterior' }), h('span', { class: 'num', text: brl(r.prev.liquido) })),
+      h('div', null, h('span', { class: 'lbl', text: 'Faturamento (bruto)' }), h('span', { class: 'num', text: brl(r.cur.bruto) })),
+      h('div', null, h('span', { class: 'lbl', text: 'Faturamento anterior' }), h('span', { class: 'num', text: brl(r.prev.bruto) })),
+      h('div', null, h('span', { class: 'lbl', text: `Repasse (${fmtPct(r.cl.percentual)}%)` }), h('span', { class: 'num', text: brl(r.cur.repasse) })),
+      h('div', null, h('span', { class: 'lbl', text: 'Margem' }), h('span', { class: 'num', text: r.margem == null ? '–' : Math.round(r.margem * 100) + '% do bruto' })),
+      h('div', null, h('span', { class: 'lbl', text: 'Pelúcias' }), h('span', { class: 'num', text: r.cur.pelucias + ' un' + (r.porPelucia ? ' · 1 a cada ' + brl(r.porPelucia) : '') }))),
+    sparkline(r),
+    dicas,
+    h('div', null,
+      h('span', { class: 'lbl', text: 'Simular novo percentual' }),
+      h('div', { class: 'sim' }, simIn, simOut)));
+}
+
+function desenharRanking() {
+  document.querySelectorAll('.segbtn').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.periodo) === state.rkN)));
+  const H = state.hist;
+  if (!H || H.ate !== state.mes) { $('rkHint').textContent = 'Carregando…'; $('rkList').replaceChildren(); $('rkTotal').hidden = true; return; }
+  const n = state.rkN;
+  const rk = ranking({ clientes: state.clientes, arrecs: H.arrecs, abasts: H.abasts, custos: state.custos, mes: state.mes, n });
+  $('rkHint').textContent = `${nomePeriodo(rk.atual)} comparado com ${nomePeriodo(rk.anterior)}. Ordem: seu líquido (depois do repasse e das pelúcias). Setas: faturamento subindo ou caindo.`;
+  const tc = rk.linhas.reduce((t, r) => t + r.cur.liquido, 0), tp = rk.linhas.reduce((t, r) => t + r.prev.liquido, 0);
+  const bc = rk.linhas.reduce((t, r) => t + r.cur.bruto, 0), bp = rk.linhas.reduce((t, r) => t + r.prev.bruto, 0);
+  const v = bp > 0 ? (bc - bp) / bp : null;
+  $('rkTotal').hidden = false;
+  $('rkTotal').replaceChildren(
+    h('div', { class: 'sum flat' },
+      h('div', null, h('span', { class: 'lbl', text: 'Seu líquido no período' }), h('span', { class: 'big2', text: brl(tc) })),
+      h('div', { class: 'right' }, h('span', { class: 'lbl', text: 'Líquido anterior' }), h('span', { class: 'num', text: brl(tp) }),
+        v == null ? null : chipTendencia({ variacao: v }))));
+  $('rkEmpty').hidden = rk.linhas.length > 0;
+  $('rkList').replaceChildren(...rk.linhas.map((r) => cardRanking(r, n)));
+}
+
 /* ---------- Contatos ---------- */
 const CAMPOS_CONTATO = [
   ['contato_nome', 'Responsável', 'text', 'Ex.: Maria (gerente)'],
@@ -553,6 +670,7 @@ async function mudarMes(d) {
   state.mes = shiftMes(state.mes, d);
   render();
   await carregarDono();
+  if (state.tab === 'ranking') await carregarHistorico();
   render();
 }
 $('prev').addEventListener('click', () => mudarMes(-1));
@@ -561,6 +679,7 @@ function irPara(tab) {
   state.tab = tab;
   if (tab !== 'abastecer') history.replaceState(null, '', '#' + tab);
   if (tab === 'ajustes') { carregarFuncionarios(); atualizarStatusPush(); }
+  if (tab === 'ranking') carregarHistorico();
   if (tab === 'abastecer') carregarFuncionario();
   render();
   window.scrollTo({ top: 0 });

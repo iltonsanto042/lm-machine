@@ -145,3 +145,48 @@ export function extratoTexto(cliente, l, mes) {
   linhas.push('Segue o comprovante. Qualquer dúvida, estou à disposição!');
   return linhas.join('\n');
 }
+
+// ---------- Ranking ----------
+// Meta de referência: 1 pelúcia a cada R$ 50 arrecadados. Fora da faixa, o app avisa.
+export const META_POR_PELUCIA = 5000, FAIXA_MIN = 3500, FAIXA_MAX = 7500;
+
+export const mesesAte = (mes, n) => Array.from({ length: n }, (_, i) => shiftMes(mes, i - n + 1));
+
+// n = 1 (mês) ou 3 (trimestre). Compara com o período imediatamente anterior.
+export function ranking({ clientes, arrecs, abasts, custos, mes, n }) {
+  const atual = mesesAte(mes, n), anterior = mesesAte(shiftMes(mes, -n), n), hist = mesesAte(mes, 6);
+  const arr = new Map(arrecs.map((a) => [a.cliente_id + '|' + a.mes, a]));
+  const pel = new Map();
+  for (const a of abasts) pel.set(a.cliente_id + '|' + a.mes, (pel.get(a.cliente_id + '|' + a.mes) || 0) + a.quantidade);
+  const linha = (cl, m) => linhaCliente(cl, arr.get(cl.id + '|' + m), pel.get(cl.id + '|' + m) || 0, custoDoMes(custos, m));
+  const soma = (cl, ms) => ms.reduce((t, m) => {
+    const l = linha(cl, m);
+    t.bruto += l.bruto; t.repasse += l.repasse; t.liquido += l.liquido; t.pelucias += l.pelucias; t.custo += l.custo;
+    if (l.pelucias) t.brutoComPel += l.bruto;
+    return t;
+  }, { bruto: 0, repasse: 0, liquido: 0, pelucias: 0, custo: 0, brutoComPel: 0 });
+  const out = [];
+  for (const cl of clientes) {
+    const cur = soma(cl, atual), prev = soma(cl, anterior);
+    const serie = hist.map((m) => ({ mes: m, liquido: linha(cl, m).liquido }));
+    if (!cl.ativo && !cur.bruto && !cur.pelucias) continue;
+    if (!cur.bruto && !cur.pelucias && !prev.bruto && serie.every((s) => !s.liquido)) continue;
+    // Tendência pelo faturamento (bruto): o custo das pelúcias oscila conforme a data do abastecimento.
+    const variacao = prev.bruto > 0 ? (cur.bruto - prev.bruto) / prev.bruto : null;
+    const variacaoLiq = prev.liquido > 0 ? (cur.liquido - prev.liquido) / prev.liquido : null;
+    const porPelucia = cur.pelucias ? Math.round(cur.brutoComPel / cur.pelucias) : null;
+    out.push({ key: cl.id, cl, cur, prev, variacao, variacaoLiq, serie, porPelucia,
+      margem: cur.bruto ? cur.liquido / cur.bruto : null });
+  }
+  out.sort((a, b) => b.cur.liquido - a.cur.liquido || a.cl.nome.localeCompare(b.cl.nome, 'pt-BR'));
+  out.forEach((r, i) => { r.pos = i + 1; });
+  return { linhas: out, atual, anterior, hist };
+}
+
+// Repasse e líquido médios por mês se o percentual fosse outro
+export function simularPercentual(r, n, novoPct) {
+  const brutoMes = r.cur.bruto / n, custoMes = r.cur.custo / n;
+  const rep = repasse(Math.round(brutoMes), novoPct);
+  const liq = Math.round(brutoMes) - rep - Math.round(custoMes);
+  return { repasse: rep, liquido: liq, diferenca: liq - Math.round(r.cur.liquido / n) };
+}
