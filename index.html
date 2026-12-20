@@ -81,6 +81,7 @@
       <button class="tab" role="tab" data-tab="pagar" type="button">Pagar</button>
       <button class="tab" role="tab" data-tab="resumo" type="button">Resumo</button>
       <button class="tab" role="tab" data-tab="clientes" type="button">Clientes</button>
+      <button class="tab" role="tab" data-tab="contatos" type="button">Contatos</button>
       <button class="tab" role="tab" data-tab="ajustes" type="button">Ajustes</button>
     </div>
   </div>
@@ -149,6 +150,17 @@
       <button class="btn primary" type="submit">Adicionar cliente</button>
     </form>
     <div id="clientesList" class="list"></div>
+  </section>
+
+  <!-- Contatos -->
+  <section id="panel-contatos" class="panel" hidden>
+    <p class="hint">Contato de cada estabelecimento. O WhatsApp cadastrado aqui é usado para enviar o extrato na tela Pagar. Os funcionários não veem esta aba.</p>
+    <input id="contatoBusca" type="text" placeholder="Buscar local ou responsável" autocomplete="off" aria-label="Buscar contato">
+    <div id="contatosEmpty" class="empty" hidden>
+      <p>Nenhum cliente cadastrado ainda.</p>
+      <button class="btn primary" type="button" data-goto="clientes">Cadastrar cliente</button>
+    </div>
+    <div id="contatosList" class="list"></div>
   </section>
 
   <!-- Ajustes -->

@@ -99,3 +99,49 @@ export function csv(linhas) {
   // Ponto e vírgula: abre direto no Excel em português
   return '\ufeff' + linhas.map((l) => l.map(esc).join(';')).join('\r\n');
 }
+
+// ---------- WhatsApp ----------
+export const soDigitos = (s) => String(s ?? '').replace(/\D/g, '');
+
+// Número no formato que o WhatsApp entende: 55 + DDD + número
+export function numeroWhatsApp(s) {
+  let d = soDigitos(s);
+  if (d.startsWith('0')) d = d.replace(/^0+/, '');
+  if (d.length === 10 || d.length === 11) d = '55' + d;
+  return d.length >= 12 ? d : '';
+}
+
+export function linkWhatsApp(numero, texto) {
+  const n = numeroWhatsApp(numero);
+  return 'https://wa.me/' + n + '?text=' + encodeURIComponent(texto);
+}
+
+// (11) 98765-4321
+export function fmtTelefone(s) {
+  let d = soDigitos(s);
+  if (d.startsWith('55') && d.length >= 12) d = d.slice(2);
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return String(s ?? '');
+}
+
+// Extrato do mês para o estabelecimento (sem custo de pelúcia nem líquido do dono)
+export function extratoTexto(cliente, l, mes) {
+  const pagoEm = l.pagoEm ? new Date(l.pagoEm).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '';
+  const linhas = [
+    `*LM machine · Repasse de ${nomeMes(mes)}/${mes.slice(0, 4)}*`,
+    `Estabelecimento: ${cliente.nome}`,
+    '',
+    'Arrecadação da máquina no mês:',
+    `• Dinheiro: ${brl(l.din)}`,
+    `• Pix: ${brl(l.pix)}`,
+    `• Cartão: ${brl(l.car)}`,
+    `*Total arrecadado: ${brl(l.bruto)}*`,
+    '',
+    `Seu repasse (${fmtPct(l.pct)}% do total): *${brl(l.repasse)}*`,
+  ];
+  const chave = cliente.chave_pix ? ` para a chave ${cliente.chave_pix}` : '';
+  linhas.push(l.pago ? `Pago via Pix${chave}${pagoEm ? ' em ' + pagoEm : ''}.` : `Pagamento via Pix${chave}.`);
+  linhas.push('Segue o comprovante. Qualquer dúvida, estou à disposição!');
+  return linhas.join('\n');
+}

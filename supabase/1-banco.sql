@@ -32,6 +32,11 @@ create table if not exists public.clientes (
   ativo      boolean not null default true,
   criado_em  timestamptz not null default now()
 );
+alter table public.clientes add column if not exists contato_nome text not null default '';
+alter table public.clientes add column if not exists whatsapp     text not null default '';
+alter table public.clientes add column if not exists email        text not null default '';
+alter table public.clientes add column if not exists endereco     text not null default '';
+alter table public.clientes add column if not exists obs_contato  text not null default '';
 
 -- ---------- Arrecadação do mês por cliente (valores em centavos) ----------
 create table if not exists public.arrecadacoes (
