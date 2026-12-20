@@ -13,30 +13,52 @@ const cors = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-// Chave de serviço: projetos antigos usam SUPABASE_SERVICE_ROLE_KEY; os novos, SUPABASE_SECRET_KEYS.
-function chaveServico(): string {
-  const legado = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (legado) return legado;
+// Chave de serviço: os projetos novos usam SUPABASE_SECRET_KEYS; os antigos, SUPABASE_SERVICE_ROLE_KEY.
+function chavesServico(): { nome: string; valor: string }[] {
+  const out: { nome: string; valor: string }[] = [];
   try {
-    const v = Object.values(JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}"))[0];
-    if (typeof v === "string" && v) return v;
+    for (const [k, v] of Object.entries(JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}"))) {
+      if (typeof v === "string" && v) out.push({ nome: "secret:" + k, valor: v });
+    }
   } catch { /* segue */ }
-  throw new Error("chave de serviço não encontrada no servidor");
+  const legado = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (legado) out.push({ nome: "service_role", valor: legado });
+  return out;
 }
 let _admin: SupabaseClient | null = null;
-function adminClient(): SupabaseClient {
-  return _admin ??= createClient(Deno.env.get("SUPABASE_URL")!, chaveServico(), {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+let _chaveUsada = "";
+// Usa a primeira chave que o banco aceitar.
+async function admin(): Promise<SupabaseClient> {
+  if (_admin) return _admin;
+  const chaves = chavesServico();
+  if (!chaves.length) throw new Error("nenhuma chave de serviço no servidor");
+  let ultimoErro = "";
+  for (const c of chaves) {
+    const cli = createClient(Deno.env.get("SUPABASE_URL")!, c.valor, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { error } = await cli.from("perfis").select("id", { head: true, count: "exact" });
+    if (!error) { _admin = cli; _chaveUsada = c.nome; return cli; }
+    ultimoErro = `${c.nome}: ${error.message}`;
+  }
+  throw new Error("o servidor não conseguiu ler o banco (" + ultimoErro + ")");
 }
 
-async function ehDono(req: Request): Promise<boolean> {
+// Confere se quem chamou é o dono. Devolve o id ou o motivo da recusa.
+async function conferirDono(req: Request): Promise<{ id?: string; motivo?: string }> {
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-  if (!token) return false;
-  const { data, error } = await adminClient().auth.getUser(token);
-  if (error || !data.user) return false;
-  const { data: p } = await adminClient().from("perfis").select("papel").eq("id", data.user.id).maybeSingle();
-  return p?.papel === "dono";
+  if (!token) return { motivo: "sem login" };
+  const db = await admin();
+  const { data, error } = await db.auth.getUser(token);
+  if (error || !data.user) return { motivo: "login não reconhecido" + (error ? " (" + error.message + ")" : "") };
+  const { data: p, error: e2 } = await db.from("perfis").select("papel").eq("id", data.user.id).maybeSingle();
+  if (e2) return { motivo: "erro ao ler o perfil (" + e2.message + ")" };
+  if (p?.papel !== "dono") return { motivo: "este usuário não está marcado como dono" };
+  return { id: data.user.id };
+}
+
+async function diagnostico() {
+  const r: Record<string, unknown> = { chaves: chavesServico().map((c) => c.nome) };
+  try { await admin(); r.banco = "ok"; r.chave_usada = _chaveUsada; } catch (e) { r.banco = e instanceof Error ? e.message : String(e); }
+  return r;
 }
 
 function usuarioValido(u: string) {
@@ -47,12 +69,14 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ erro: "Método inválido" }, 405);
   try {
-    if (!(await ehDono(req))) return json({ erro: "Só o dono pode fazer isso." }, 403);
     const body = await req.json().catch(() => ({}));
     const acao = String(body.acao ?? "");
+    if (acao === "diagnostico") return json(await diagnostico());
+    const quem = await conferirDono(req);
+    if (!quem.id) return json({ erro: "Só o dono pode fazer isso: " + quem.motivo + "." }, 403);
 
     if (acao === "listar") {
-      const { data, error } = await adminClient().from("perfis").select("id, nome, usuario, criado_em")
+      const { data, error } = await (await admin()).from("perfis").select("id, nome, usuario, criado_em")
         .eq("papel", "funcionario").order("nome");
       if (error) throw error;
       return json({ funcionarios: data });
@@ -67,20 +91,20 @@ Deno.serve(async (req) => {
       }
       if (!nome) return json({ erro: "Informe o nome do funcionário." }, 400);
       if (senha.length < 6) return json({ erro: "A senha precisa ter pelo menos 6 caracteres." }, 400);
-      const { data: existe } = await adminClient().from("perfis").select("id").eq("usuario", usuario).maybeSingle();
+      const { data: existe } = await (await admin()).from("perfis").select("id").eq("usuario", usuario).maybeSingle();
       if (existe) return json({ erro: "Esse usuário já existe. Escolha outro." }, 400);
 
-      const { data, error } = await adminClient().auth.admin.createUser({
+      const { data, error } = await (await admin()).auth.admin.createUser({
         email: `${usuario}@${DOMINIO_FUNCIONARIOS}`,
         password: senha,
         email_confirm: true,
         user_metadata: { nome },
       });
       if (error) return json({ erro: "Não foi possível criar: " + error.message }, 400);
-      const { error: e2 } = await adminClient().from("perfis")
+      const { error: e2 } = await (await admin()).from("perfis")
         .insert({ id: data.user.id, papel: "funcionario", nome, usuario });
       if (e2) {
-        await adminClient().auth.admin.deleteUser(data.user.id);
+        await (await admin()).auth.admin.deleteUser(data.user.id);
         throw e2;
       }
       return json({ ok: true });
@@ -88,16 +112,16 @@ Deno.serve(async (req) => {
 
     if (acao === "nova_senha" || acao === "remover") {
       const id = String(body.id ?? "");
-      const { data: p } = await adminClient().from("perfis").select("papel").eq("id", id).maybeSingle();
+      const { data: p } = await (await admin()).from("perfis").select("papel").eq("id", id).maybeSingle();
       if (p?.papel !== "funcionario") return json({ erro: "Funcionário não encontrado." }, 404);
       if (acao === "remover") {
-        const { error } = await adminClient().auth.admin.deleteUser(id);
+        const { error } = await (await admin()).auth.admin.deleteUser(id);
         if (error) throw error;
         return json({ ok: true });
       }
       const senha = String(body.senha ?? "");
       if (senha.length < 6) return json({ erro: "A senha precisa ter pelo menos 6 caracteres." }, 400);
-      const { error } = await adminClient().auth.admin.updateUserById(id, { password: senha });
+      const { error } = await (await admin()).auth.admin.updateUserById(id, { password: senha });
       if (error) throw error;
       return json({ ok: true });
     }
